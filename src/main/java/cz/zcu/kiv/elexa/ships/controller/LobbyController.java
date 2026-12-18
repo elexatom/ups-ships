@@ -2,28 +2,36 @@ package cz.zcu.kiv.elexa.ships.controller;
 
 import cz.zcu.kiv.elexa.ships.ShipsApplication;
 import cz.zcu.kiv.elexa.ships.model.GameSession;
-import cz.zcu.kiv.elexa.ships.network.listener.LobbyListener;
+import cz.zcu.kiv.elexa.ships.model.GameSession.RoomItem;
 import cz.zcu.kiv.elexa.ships.network.NetworkManager;
-
+import cz.zcu.kiv.elexa.ships.network.ProtocolException;
+import cz.zcu.kiv.elexa.ships.network.ServerErrors;
+import cz.zcu.kiv.elexa.ships.network.listener.LobbyListener;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.util.Duration;
 
-import java.time.LocalDateTime;
+import java.util.List;
+import java.util.regex.Pattern;
 
 public class LobbyController implements LobbyListener {
+    private static final Pattern ROOM_NAME = Pattern.compile("[A-Za-z0-9_-]{3,16}");
+    private static final int REFRESH_PERIOD_S = 3;
 
     @FXML
     private Label welcomeLabel;
     @FXML
     private Label statusLabel;
     @FXML
-    private ListView<GameSession.RoomItem> roomList;
+    private ListView<RoomItem> roomList;
     @FXML
     private TextField newRoomNameField;
-
     @FXML
     private Button refreshBtn;
     @FXML
@@ -35,113 +43,176 @@ public class LobbyController implements LobbyListener {
     @FXML
     private Button logoutBtn;
 
+    private final NetworkManager net = NetworkManager.getInstance();
+    private final Timeline refresher = new Timeline(new KeyFrame(Duration.seconds(REFRESH_PERIOD_S), e -> autoRefresh()));
+
+    private boolean inRoom; // ceka v zalozene mistnosti na soupere
+    private boolean pending; // ceka na odpoved serveru (zalozeni, vstup, opusteni, odhlaseni)
+
     @FXML
     public void initialize() {
+        net.setListener(this);
         welcomeLabel.setText("Přihlášen jako: " + GameSession.getMyNick());
-        leaveBtn.setDisable(true);
 
-        NetworkManager.getInstance().addListener(this);
-        NetworkManager.getInstance().sendCommand("CMD LIST_ROOMS");
+        refresher.setCycleCount(Animation.INDEFINITE);
+        refresher.play();
+        updateControls();
+        requestRooms();
     }
+
+    public void showMessage(String message) {
+        statusLabel.setText(message);
+    }
+
+    // seznam mistnosti se obnovuje sam, dokud je tato obrazovka aktivni
+    private void autoRefresh() {
+        if (!net.isListener(this)) {
+            refresher.stop();
+            return;
+        }
+        if (!inRoom && !pending) requestRooms();
+    }
+
+    private void requestRooms() {
+        if (net.isOnline()) net.send("CMD LIST_ROOMS");
+    }
+
+    private void sendRequest(String cmd) {
+        pending = true;
+        updateControls();
+        net.send(cmd);
+    }
+
+    private void updateControls() {
+        boolean free = net.isOnline() && !pending;
+        refreshBtn.setDisable(!free || inRoom);
+        joinBtn.setDisable(!free || inRoom);
+        createBtn.setDisable(!free || inRoom);
+        newRoomNameField.setDisable(!free || inRoom);
+        roomList.setDisable(inRoom);
+        leaveBtn.setDisable(!free || !inRoom);
+        logoutBtn.setDisable(pending || inRoom);
+    }
+
+    // ---- tlacitka ----
 
     @FXML
     private void onRefreshClicked() {
-        statusLabel.setText("Aktualizuji seznam místností...");
-        NetworkManager.getInstance().sendCommand("CMD LIST_ROOMS");
+        requestRooms();
     }
 
     @FXML
     private void onCreateRoomClicked() {
         String name = newRoomNameField.getText().trim();
-        if (name.length() < 3 || name.length() > 16) {
-            statusLabel.setText("Název místnosti musí mít 3 až 16 znaků bez mezer.");
+        if (!ROOM_NAME.matcher(name).matches()) {
+            showMessage("Název místnosti musí mít 3-16 znaků (písmena bez diakritiky, číslice, _ a -).");
             return;
         }
-        statusLabel.setText("Vytvářím místnost...");
-        NetworkManager.getInstance().sendCommand("CMD CREATE_ROOM " + name);
+        showMessage("Zakládám místnost...");
+        sendRequest("CMD CREATE_ROOM " + name);
     }
 
     @FXML
     private void onJoinRoomClicked() {
-        GameSession.RoomItem sel = roomList.getSelectionModel().getSelectedItem();
+        RoomItem sel = roomList.getSelectionModel().getSelectedItem();
         if (sel == null) {
-            statusLabel.setText("Vyberte místnost ze seznamu.");
+            showMessage("Vyber místnost ze seznamu.");
             return;
         }
-        NetworkManager.getInstance().sendCommand("CMD JOIN_ROOM " + sel.id());
+        showMessage("Vstupuji do místnosti #" + sel.id() + "...");
+        sendRequest("CMD JOIN_ROOM " + sel.id());
     }
 
     @FXML
     private void onLeaveRoomClicked() {
-        NetworkManager.getInstance().sendCommand("CMD LEAVE_ROOM");
+        sendRequest("CMD LEAVE_ROOM");
     }
 
     @FXML
     private void onLogoutClicked() {
-        NetworkManager.getInstance().sendCommand("CMD LOGOUT");
-    }
-
-    private void setWaitingInRoomMode(boolean w, int rId) {
-        refreshBtn.setDisable(w);
-        joinBtn.setDisable(w);
-        leaveBtn.setDisable(!w);
-        logoutBtn.setDisable(w);
-        createBtn.setDisable(w);
-        newRoomNameField.setDisable(w);
-        roomList.setDisable(w);
-        leaveBtn.setDisable(!w);
-
-        if (w) statusLabel.setText("Jste v místnosti #" + rId + ", čekání na druhého hráče.");
-        else statusLabel.setText("Vyberte místnost nebo založte novou.");
+        if (!net.isOnline()) { // behem vypadku neni komu se odhlasit
+            net.disconnect();
+            ShipsApplication.showLogin("Byl jsi odhlášen.");
+            return;
+        }
+        sendRequest("CMD LOGOUT");
     }
 
     // ---- LobbyListener ----
 
     @Override
-    public void onRoomListUpdate(String[] roomsData) {
-        roomList.getItems().clear();
-        for (String roomData : roomsData) {
-            roomList.getItems().add(GameSession.RoomItem.parse(roomData));
+    public void onRoomListUpdate(List<RoomItem> rooms) {
+        RoomItem sel = roomList.getSelectionModel().getSelectedItem();
+        roomList.getItems().setAll(rooms);
+        if (sel != null) { // zachovat vyber
+            rooms.stream().filter(r -> r.id() == sel.id()).findFirst()
+                    .ifPresent(r -> roomList.getSelectionModel().select(r));
         }
-        statusLabel.setText("Seznam místností aktualizován (" + LocalDateTime.now() + ")");
     }
 
     @Override
     public void onRoomJoined(int roomId) {
-        GameSession.setRoomId(roomId);
-        setWaitingInRoomMode(true, roomId);
+        pending = false;
+        inRoom = true;
+        updateControls();
+        showMessage("Jsi v místnosti #" + roomId + ", čekáš na soupeře.");
     }
 
     @Override
     public void onRoomLeft() {
-        GameSession.setRoomId(-1);
-        setWaitingInRoomMode(false, -1);
-        NetworkManager.getInstance().sendCommand("CMD LIST_ROOMS");
+        pending = false;
+        inRoom = false;
+        updateControls();
+        showMessage("Místnost byla zrušena.");
+        requestRooms();
     }
 
     @Override
     public void onGameStart(String oppNick) {
+        if (!inRoom) throw new ProtocolException("začátek hry mimo místnost");
         GameSession.setOppNick(oppNick);
-        GameSession.setInGame(true);
-        NetworkManager.getInstance().removeListener(this);
         ShipsApplication.switchScene("game-view.fxml");
     }
 
     @Override
     public void onLogoutSuccess() {
-        NetworkManager.getInstance().removeListener(this);
-        NetworkManager.getInstance().disconnect();
-        ShipsApplication.switchScene("login-view.fxml");
+        if (!pending) throw new ProtocolException("nečekané odhlášení");
+        net.disconnect();
+        ShipsApplication.showLogin("Byl jsi odhlášen.");
     }
 
     @Override
-    public void onError(String errMsg) {
-        statusLabel.setText("Chyba: " + errMsg);
+    public void onError(String code) {
+        pending = false;
+        updateControls();
+        showMessage(ServerErrors.describe(code));
+        requestRooms();
     }
 
     @Override
-    public void onDisconnected() {
-        NetworkManager.getInstance().removeListener(this);
-        ShipsApplication.switchScene("login-view.fxml");
+    public void onDisconnected(String reason) {
+        ShipsApplication.showLogin(reason);
+    }
+
+    @Override
+    public void onReconnecting(int attempt) {
+        pending = false; // pozadavek se mohl ztratit
+        updateControls();
+        showMessage("Výpadek spojení se serverem, obnovuji (pokus " + attempt + ")...");
+    }
+
+    @Override
+    public void onReconnected() {
+        boolean wasInRoom = inRoom;
+        inRoom = false; // server mistnost pri vypadku zrusil
+        updateControls();
+        showMessage(wasInRoom ? "Spojení obnoveno, tvoje místnost byla mezitím zrušena." : "Spojení se serverem obnoveno.");
+        requestRooms();
+    }
+
+    @Override
+    public void onRejoinGame() {
+        // hra zacala tesne pred vypadkem a server na nas ceka
+        ShipsApplication.switchScene("game-view.fxml");
     }
 }

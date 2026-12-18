@@ -1,21 +1,21 @@
 package cz.zcu.kiv.elexa.ships.network.listener;
 
-
+/**
+ * Udalosti spolecne pro vsechny obrazovky. NetworkManager je vola na FX vlakne.
+ */
 public interface SEListener {
-    /**
-     * Called from NetworkManager when server send error (denies login).
-     *
-     * @param errMsg error message from server
-     */
-    default void onError(String errMsg) {
-    }
+    /** Server odmitl pozadavek, code je kod chyby (ERR &lt;code&gt;). */
+    void onError(String code);
 
-    /**
-     * Called from NetworkManager when server confirms successful disconnection.
-     */
-    default void onDisconnected() {
-    }
+    /** Spojeni bylo definitivne ukonceno (nelze se pripojit, server plny, dlouhy vypadek, nevalidni zprava). */
+    void onDisconnected(String reason);
 
-    default void onReconnecting(int attempt) {
-    }
+    /** Spojeni vypadlo, probiha pokus o obnovu cislo attempt. */
+    void onReconnecting(int attempt);
+
+    /** Spojeni obnoveno, hrac je v lobby (pripadna hra mezitim skoncila). */
+    void onReconnected();
+
+    /** Server vratil hrace do rozehrane hry, nasleduje EVT SYNC_STATE. */
+    void onRejoinGame();
 }

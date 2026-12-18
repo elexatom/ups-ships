@@ -23,7 +23,7 @@
 
     <VBox spacing="5.0">
         <Label text="Port:"/>
-        <TextField fx:id="portField" text="10000" promptText="např. 10000"/>
+        <TextField fx:id="portField" text="8765" promptText="např. 8765"/>
     </VBox>
 
     <VBox spacing="5.0">
@@ -33,5 +33,5 @@
 
     <Button fx:id="connectButton" text="Připojit k serveru" onAction="#onConnectClicked" prefWidth="150.0"/>
 
-    <Label fx:id="errorLabel" textFill="RED" wrapText="true"/>
+    <Label fx:id="errorLabel" textFill="RED" wrapText="true" textAlignment="CENTER" maxWidth="226" minHeight="48"/>
 </VBox>

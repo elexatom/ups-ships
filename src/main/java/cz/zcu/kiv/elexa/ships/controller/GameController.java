@@ -5,15 +5,30 @@ import cz.zcu.kiv.elexa.ships.components.BoardGrid;
 import cz.zcu.kiv.elexa.ships.model.FleetSetupModel;
 import cz.zcu.kiv.elexa.ships.model.GameSession;
 import cz.zcu.kiv.elexa.ships.network.NetworkManager;
+import cz.zcu.kiv.elexa.ships.network.ProtocolException;
+import cz.zcu.kiv.elexa.ships.network.ServerErrors;
 import cz.zcu.kiv.elexa.ships.network.listener.GameListener;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 public class GameController implements GameListener {
+    private enum Phase {
+        SETUP, // rozmistovani lodi
+        CONFIRMING, // flotila odeslana, ceka se na potvrzeni
+        READY, // flotila potvrzena, ceka se na soupere
+        BATTLE,
+        OVER
+    }
+
+    private static final String GREEN = "#2e7d32";
+    private static final String RED = "#c62828";
+    private static final String ORANGE = "#f57c00";
+    private static final String BLUE = "#1976d2";
 
     @FXML
     private Label titleLbl;
@@ -21,12 +36,10 @@ public class GameController implements GameListener {
     private Label statusLbl;
     @FXML
     private Label turnLbl;
-
     @FXML
     private StackPane myBoard;
     @FXML
     private StackPane oppBoard;
-
     @FXML
     private HBox setupToolbar;
     @FXML
@@ -40,45 +53,73 @@ public class GameController implements GameListener {
     @FXML
     private Button backBtn;
 
-    private BoardGrid myGrid;
-    private BoardGrid oppGrid;
-    private FleetSetupModel setupModel;
+    private final NetworkManager net = NetworkManager.getInstance();
+    private final BoardGrid myGrid = new BoardGrid();
+    private final BoardGrid oppGrid = new BoardGrid();
+    private final FleetSetupModel setupModel = new FleetSetupModel();
 
-    private boolean isBattle = false;
-    private boolean isMyTurn = false;
-    private boolean waitFireAck = false;
+    private Phase phase = Phase.SETUP;
+    private boolean myTurn;
+    private boolean oppAway; // souper je odpojen, hra stoji
+    private int shotX = -1, shotY = -1; // vystrel cekajici na odpoved serveru, -1 = zadny
 
     @FXML
     public void initialize() {
-        String myNick = GameSession.getMyNick();
-        String oppNick = GameSession.getOppNick();
-        titleLbl.setText(myNick + " vs. " + (oppNick != null ? oppNick : "Oponent"));
-
-        myGrid = new BoardGrid();
-        oppGrid = new BoardGrid();
+        net.setListener(this);
+        updateTitle();
 
         myBoard.getChildren().add(myGrid);
         oppBoard.getChildren().add(oppGrid);
-
-        setupModel = new FleetSetupModel();
         myGrid.enableSetupMode(setupModel, this::updateSetupUI);
         oppGrid.enableBattleMode(this::onEnemyCell);
         oppGrid.setActionEnabled(false);
 
-        backBtn.setVisible(false);
-        backBtn.setManaged(false);
-
-        NetworkManager.getInstance().addListener(this);
+        showBackButton(false);
         updateSetupUI();
     }
 
+    private void updateTitle() {
+        String opp = GameSession.getOppNick();
+        titleLbl.setText(GameSession.getMyNick() + " vs. " + (opp != null ? opp : "soupeř"));
+    }
+
+    private void setTurnLabel(String text, String color) {
+        turnLbl.setText(text);
+        turnLbl.setStyle("-fx-text-fill: " + color + "; -fx-font-size: 18px; -fx-font-weight: bold;");
+    }
+
+    /** Hlavni popisek podle faze hry. */
+    private void showPhaseLabel() {
+        switch (phase) {
+            case SETUP, CONFIRMING -> setTurnLabel("PŘÍPRAVA FLOTILY", BLUE);
+            case READY -> setTurnLabel("ČEKÁNÍ NA SOUPEŘE", ORANGE);
+            case BATTLE -> {
+                if (myTurn) setTurnLabel("JSI NA TAHU!", GREEN);
+                else setTurnLabel("TAH SOUPEŘE (" + GameSession.getOppNick() + ")", RED);
+            }
+            case OVER -> {
+            }
+        }
+    }
+
+    private void showBackButton(boolean show) {
+        backBtn.setVisible(show);
+        backBtn.setManaged(show);
+    }
+
+    private void updateFireEnabled() {
+        oppGrid.setActionEnabled(phase == Phase.BATTLE && myTurn && !oppAway && shotX == -1 && net.isOnline());
+    }
+
+    // ---- rozmistovani lodi ----
+
     private void updateSetupUI() {
         dock.getChildren().clear();
-
         for (Integer len : setupModel.getToBePlacedShips()) {
-            Button shipBtn = new Button("Loď [" + len + "]");
+            Button shipBtn = new Button(String.valueOf(len)); // popisek = delka lode
+            shipBtn.setMinWidth(Region.USE_PREF_SIZE);
             if (len.equals(setupModel.getSelShipLength())) {
-                shipBtn.setStyle("-fx-background-color: #1976d2; -fx-text-fill: white; -fx-font-weight: bold;");
+                shipBtn.setStyle("-fx-background-color: " + BLUE + "; -fx-text-fill: white; -fx-font-weight: bold;");
             }
             shipBtn.setOnAction(e -> {
                 setupModel.selShipFromDock(len);
@@ -87,20 +128,28 @@ public class GameController implements GameListener {
             dock.getChildren().add(shipBtn);
         }
 
-        char ori = setupModel.getOri();
-        rotateBtn.setText("Orientace: " + (ori == 'H' ? "Horizontální" : "Vertikální"));
+        rotateBtn.setText("Orientace: " + (setupModel.getOri() == 'H' ? "Horizontální" : "Vertikální"));
+        confirmBtn.setDisable(phase != Phase.SETUP || !setupModel.isAllPlaced());
 
-        boolean allPlaced = setupModel.isAllPlaced();
-        confirmBtn.setDisable(!allPlaced);
-
-        if (allPlaced) {
-            statusLbl.setText("Všechny lodě jsou rozmístěny! Klikni na 'Potvrdit flotilu' (nebo klikni na loď pro přesun).");
-        } else {
-            statusLbl.setText("Polož vybranou loď levým tlačítkem. Pravým tlačítkem v mřížce loď otočíš.");
-        }
+        if (phase != Phase.SETUP) return;
+        statusLbl.setText(setupModel.isAllPlaced()
+                ? "Všechny lodě jsou rozmístěny! Klikni na 'Potvrdit flotilu' (nebo klikni na loď pro přesun)."
+                : "Polož vybranou loď levým tlačítkem. Pravým tlačítkem v mřížce loď otočíš.");
     }
 
-    // ---- Button actions in Setup mode ----
+    /** Lisu s lodemi lze pouzivat jen ve fazi SETUP, po potvrzeni flotily zmizi. */
+    private void updateSetupControls() {
+        boolean visible = phase == Phase.SETUP || phase == Phase.CONFIRMING;
+        setupToolbar.setVisible(visible);
+        setupToolbar.setManaged(visible);
+
+        boolean editable = phase == Phase.SETUP;
+        rotateBtn.setDisable(!editable);
+        resetBtn.setDisable(!editable);
+        if (editable) myGrid.enableSetupMode(setupModel, this::updateSetupUI);
+        else myGrid.disableSetupMode();
+        updateSetupUI();
+    }
 
     @FXML
     private void onRotate() {
@@ -117,216 +166,191 @@ public class GameController implements GameListener {
 
     @FXML
     private void onConfirm() {
-        if (!setupModel.isAllPlaced()) return;
-
-        confirmBtn.setDisable(true);
-        resetBtn.setDisable(true);
-        rotateBtn.setDisable(true);
-        myGrid.disableSetupMode();
-
-        String payload = setupModel.toProtocol();
+        if (phase != Phase.SETUP || !setupModel.isAllPlaced()) return;
+        if (!net.isOnline()) {
+            statusLbl.setText("Spojení se serverem není k dispozici, zkus to po jeho obnovení.");
+            return;
+        }
+        phase = Phase.CONFIRMING;
+        updateSetupControls();
         statusLbl.setText("Odesílám rozmístění lodí na server...");
-        NetworkManager.getInstance().sendCommand("CMD PLACE_SHIPS " + payload);
+        net.send("CMD PLACE_SHIPS " + setupModel.toProtocol());
     }
 
     @FXML
     private void onBack() {
-        NetworkManager.getInstance().removeListener(this);
-        ShipsApplication.switchScene("lobby-view.fxml");
-        GameSession.setInGame(false);
+        ShipsApplication.showLobby(null);
     }
 
-    // ---- Click actions in Opponent Board ----
+    // ---- strelba ----
 
     private void onEnemyCell(int x, int y) {
-        if (!isBattle || !isMyTurn || waitFireAck) return;
+        if (phase != Phase.BATTLE || !myTurn || oppAway || shotX != -1 || !net.isOnline()) return;
 
-        waitFireAck = true;
-        oppGrid.setActionEnabled(false);
+        shotX = x;
+        shotY = y;
+        updateFireEnabled();
         statusLbl.setText("Střílím na [" + x + "," + y + "]...");
-        NetworkManager.getInstance().sendCommand("CMD FIRE " + x + " " + y);
+        net.send("CMD FIRE " + x + " " + y);
     }
 
-    // ---- GameListener events ----
+    private static void markShot(BoardGrid grid, int x, int y, String result) {
+        switch (result) {
+            case "SUNK" -> grid.markSunkShip(x, y);
+            case "HIT" -> grid.updateCell(x, y, BoardGrid.CellState.HIT);
+            default -> grid.updateCell(x, y, BoardGrid.CellState.MISS);
+        }
+    }
+
+    // ---- GameListener ----
 
     @Override
     public void onShipsPlacedOk() {
-        setupToolbar.setVisible(false);
-        setupToolbar.setManaged(false);
+        if (phase != Phase.CONFIRMING) throw new ProtocolException("nečekané potvrzení flotily");
+        phase = Phase.READY;
+        updateSetupControls();
+        showPhaseLabel();
         statusLbl.setText("Rozmístění lodí bylo potvrzeno. Čekám na soupeře...");
-        turnLbl.setText("ČEKÁNÍ NA SOUPEŘE");
-        turnLbl.setStyle("-fx-text-fill: #f57c00; -fx-font-size: 16px; -fx-font-weight: bold;");
     }
 
     @Override
     public void onTurnChanged(String activePlayerNick) {
-        isBattle = true;
-        waitFireAck = false;
-        isMyTurn = activePlayerNick.equals(GameSession.getMyNick());
-
-        oppGrid.setActionEnabled(isMyTurn);
-
-        if (isMyTurn) {
-            turnLbl.setText("JSI NA TAHU!");
-            turnLbl.setStyle("-fx-text-fill: #2e7d32; -fx-font-size: 18px; -fx-font-weight: bold;");
-            statusLbl.setText("Vyber políčko na soupeřově mřížce vpravo a vystřel.");
-        } else {
-            turnLbl.setText("TAH SOUPEŘE (" + activePlayerNick + ")");
-            turnLbl.setStyle("-fx-text-fill: #c62828; -fx-font-size: 18px; -fx-font-weight: bold;");
-            statusLbl.setText("Čekej, soupeř míří...");
-        }
+        if (phase != Phase.READY && phase != Phase.BATTLE) throw new ProtocolException("tah mimo bitvu");
+        phase = Phase.BATTLE;
+        myTurn = activePlayerNick.equals(GameSession.getMyNick());
+        oppAway = false; // tah prijde jen kdyz jsou oba hraci pripojeni
+        shotX = shotY = -1;
+        updateFireEnabled();
+        showPhaseLabel();
+        statusLbl.setText(myTurn ? "Vyber políčko na soupeřově mřížce vpravo a vystřel." : "Čekej, soupeř míří...");
     }
 
     @Override
     public void onMyFireResult(int x, int y, String result) {
-        waitFireAck = false;
+        if (phase != Phase.BATTLE || x != shotX || y != shotY) throw new ProtocolException("výsledek nečekané střely");
+        shotX = shotY = -1;
+        markShot(oppGrid, x, y, result);
+        myTurn = !result.equals("MISS"); // po zasahu se strili znovu, po minuti prijde TURN
+        updateFireEnabled();
 
-        if (result.equals("SUNK")) {
-            oppGrid.markSunkShip(x, y);
-        } else {
-            BoardGrid.CellState newState = result.equals("HIT")
-                    ? BoardGrid.CellState.HIT
-                    : BoardGrid.CellState.MISS;
-            oppGrid.updateCell(x, y, newState);
-        }
-
-        if (result.equals("HIT") || result.equals("SUNK")) {
-            oppGrid.setActionEnabled(true);
-            statusLbl.setText(result.equals("SUNK")
-                    ? "POTOPENA! Soupeřova loď šla ke dnu! Střílíš znovu!"
-                    : "ZÁSAH! Pokračuješ v tahu, střílej znovu!");
-        } else {
-            statusLbl.setText("Minul jsi. Čekej na soupeře...");
-        }
+        statusLbl.setText(switch (result) {
+            case "SUNK" -> "POTOPENA! Soupeřova loď šla ke dnu! Střílíš znovu!";
+            case "HIT" -> "ZÁSAH! Pokračuješ v tahu, střílej znovu!";
+            default -> "Minul jsi. Čekej na soupeře...";
+        });
     }
 
     @Override
     public void onOpponentFired(int x, int y, String result) {
-        if (result.equals("SUNK")) {
-            myGrid.markSunkShip(x, y);
-        } else {
-            BoardGrid.CellState newState = result.equals("HIT")
-                    ? BoardGrid.CellState.HIT
-                    : BoardGrid.CellState.MISS;
-            myGrid.updateCell(x, y, newState);
-        }
+        if (phase != Phase.BATTLE || myTurn) throw new ProtocolException("soupeř střílí mimo svůj tah");
+        markShot(myGrid, x, y, result);
         statusLbl.setText("Soupeř vystřelil na [" + x + ", " + y + "] -> " + result);
     }
 
     @Override
     public void onGameOver(String winnerNick) {
-        isBattle = false;
-        isMyTurn = false;
-        oppGrid.setActionEnabled(false);
+        if (phase != Phase.BATTLE) throw new ProtocolException("konec hry mimo bitvu");
+        phase = Phase.OVER;
+        updateFireEnabled();
 
         boolean iWon = winnerNick.equals(GameSession.getMyNick());
-        turnLbl.setText(iWon ? "VÍTĚZSTVÍ!" : "PROHRA!");
-        turnLbl.setStyle("-fx-text-fill: " + (iWon ? "#2e7d32" : "#c62828") + "; -fx-font-size: 22px; -fx-font-weight: bold;");
+        setTurnLabel(iWon ? "VÍTĚZSTVÍ!" : "PROHRA!", iWon ? GREEN : RED);
         statusLbl.setText("Hra skončila. Vítězem je " + winnerNick + ".");
-
-        backBtn.setVisible(true);
-        backBtn.setManaged(true);
-
-        GameSession.setInGame(false);
+        showBackButton(true);
 
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle("Konec hry");
         alert.setHeaderText(iWon ? "Gratuluji, vyhrál jsi bitvu!" : "Tentokrát vyhrál soupeř (" + winnerNick + ").");
-        alert.setContentText("Server tě vrátil do Lobby. Můžeš přejít zpět na seznam místností.");
+        alert.setContentText("Tlačítkem 'Zpět do Lobby' se vrátíš na seznam místností.");
         alert.show();
     }
 
-    // ---- Reconnection events ----
-
     @Override
     public void onOpponentDisconnected() {
-        oppGrid.setActionEnabled(false);
-        turnLbl.setText("SOUPEŘ SE ODPOJIL (PAUZA)");
-        turnLbl.setStyle("-fx-text-fill: #f57c00; -fx-font-size: 18px; -fx-font-weight: bold;");
-        statusLbl.setText("Hra je pozastavena. Čekáme max. 60 sekund na návrat soupeře...");
+        if (phase == Phase.OVER || oppAway) throw new ProtocolException("nečekané odpojení soupeře");
+        oppAway = true;
+        updateFireEnabled();
+        setTurnLabel("SOUPEŘ SE ODPOJIL (PAUZA)", ORANGE);
+        statusLbl.setText(phase == Phase.SETUP
+                ? "Soupeř je odpojen, čekáme max. 60 s na jeho návrat. Lodě můžeš rozmisťovat dál."
+                : "Hra je pozastavena. Čekáme max. 60 sekund na návrat soupeře...");
     }
 
     @Override
     public void onOpponentReconnected() {
-        statusLbl.setText("Soupeř se vrátil do hry! Bitva pokračuje.");
-        if (isBattle) {
-            onTurnChanged(isMyTurn ? GameSession.getMyNick() : GameSession.getOppNick());
-        }
+        if (!oppAway) throw new ProtocolException("nečekaný návrat soupeře");
+        oppAway = false;
+        showPhaseLabel(); // v bitve hned prijde i TURN
+        statusLbl.setText("Soupeř se vrátil do hry!");
     }
 
     @Override
-    public void onSyncState(String activePlayer, String myBoard, String oppBoard) {
-        setupToolbar.setVisible(false);
-        setupToolbar.setManaged(false);
-        myGrid.disableSetupMode();
-
-        myGrid.loadFromSync(myBoard);
+    public void onSyncState(boolean battle, String oppNick, String turnNick, String myBoard, String oppBoard) {
+        updateTitle();
+        oppAway = false;
+        shotX = shotY = -1;
         oppGrid.loadFromSync(oppBoard);
 
-        onTurnChanged(activePlayer);
-        statusLbl.setText("Spojení obnoveno! Hrací plochy byly synchronizovány se serverem.");
+        if (battle) {
+            phase = Phase.BATTLE;
+            myTurn = turnNick.equals(GameSession.getMyNick());
+        } else if (myBoard.chars().anyMatch(Character::isDigit)) {
+            phase = Phase.READY; // flotila uz je na serveru
+        } else {
+            phase = Phase.SETUP; // flotila se k serveru nedostala, rozmisteni zustava jak bylo
+        }
+        updateSetupControls();
+        if (phase != Phase.SETUP) myGrid.loadFromSync(myBoard);
+        updateFireEnabled();
+        showPhaseLabel();
+        statusLbl.setText("Spojení obnoveno, hra pokračuje.");
     }
 
     @Override
     public void onGameAborted() {
-        isBattle = false;
-        oppGrid.setActionEnabled(false);
-        turnLbl.setText("HRA ZRUŠENA");
-        turnLbl.setStyle("-fx-text-fill: #c62828; -fx-font-size: 20px; -fx-font-weight: bold;");
+        if (phase == Phase.OVER) throw new ProtocolException("zrušení skončené hry");
+        phase = Phase.OVER;
+        updateSetupControls();
+        updateFireEnabled();
+        setTurnLabel("HRA ZRUŠENA", RED);
         statusLbl.setText("Hra byla ukončena serverem (soupeř se nevrátil včas nebo porušil protokol).");
+        showBackButton(true);
+    }
 
-        backBtn.setVisible(true);
-        backBtn.setManaged(true);
+    @Override
+    public void onError(String code) {
+        statusLbl.setText(ServerErrors.describe(code));
+        if (phase == Phase.CONFIRMING) { // flotila odmitnuta, rozmistuje se znovu
+            phase = Phase.SETUP;
+            updateSetupControls();
+        }
+        shotX = shotY = -1;
+        updateFireEnabled();
+    }
 
-        GameSession.setInGame(false);
+    @Override
+    public void onDisconnected(String reason) {
+        ShipsApplication.showLogin(reason);
     }
 
     @Override
     public void onReconnecting(int attempt) {
-        waitFireAck = false;
-        oppGrid.setActionEnabled(false);
-        turnLbl.setText("VÝPADEK SPOJENÍ – OBNOVUJI (" + attempt + ")...");
-        turnLbl.setStyle("-fx-text-fill: #f57c00; -fx-font-size: 18px; -fx-font-weight: bold;");
+        shotX = shotY = -1; // vystrel se mohl ztratit, stav doplni SYNC_STATE
+        updateFireEnabled();
+        setTurnLabel("VÝPADEK SPOJENÍ – OBNOVUJI (" + attempt + ")", ORANGE);
         statusLbl.setText("Spojení se serverem bylo přerušeno. Automaticky zkouším navázat nové spojení...");
     }
 
     @Override
-    public void onSelfRecon() {
-        statusLbl.setText("Spojení se serverem úspěšně obnoveno! Synchronizuji hrací plochu...");
+    public void onRejoinGame() {
+        statusLbl.setText("Spojení obnoveno, synchronizuji hru...");
     }
 
     @Override
-    public void onReconFailed() {
-        isBattle = false;
-        oppGrid.setActionEnabled(false);
-        turnLbl.setText("SPOJENÍ ZTRACENO");
-        turnLbl.setStyle("-fx-text-fill: #c62828; -fx-font-size: 20px; -fx-font-weight: bold;");
-        statusLbl.setText("Nepodařilo se obnovit relaci se serverem.");
-
-        NetworkManager.getInstance().removeListener(this);
-        ShipsApplication.switchScene("login.fxml");
-    }
-
-    @Override
-    public void onError(String errMsg) {
-        waitFireAck = false;
-        statusLbl.setText("Nastala chyba: " + errMsg);
-
-        if (!isBattle) {
-            setupToolbar.setVisible(true);
-            setupToolbar.setManaged(true);
-            confirmBtn.setDisable(false);
-            resetBtn.setDisable(false);
-            rotateBtn.setDisable(false);
-            myGrid.enableSetupMode(setupModel, this::updateSetupUI);
-        } else if (isMyTurn) {
-            oppGrid.setActionEnabled(true);
-        }
-    }
-
-    @Override
-    public void onDisconnected() {
-        statusLbl.setText("Spojení se serverem bylo ztraceno!");
-        turnLbl.setText("ODPOJENO");
+    public void onReconnected() {
+        // server nas vratil do lobby: hra mezitim skoncila (souper se odpojil nebo vyprsel cas)
+        ShipsApplication.showLobby(phase == Phase.OVER
+                ? "Spojení se serverem obnoveno."
+                : "Spojení obnoveno, ale hra mezitím skončila.");
     }
 }

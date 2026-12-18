@@ -11,16 +11,19 @@ public interface GameListener extends SEListener {
 
     void onGameOver(String winnerNick);
 
-    // reconnection events
     void onOpponentDisconnected();
 
     void onOpponentReconnected();
 
-    void onSyncState(String activePlayer, String myBoard, String oppBoard);
+    /**
+     * Stav hry po navratu (EVT SYNC_STATE).
+     *
+     * @param battle   true = bitva, false = rozmistovani lodi
+     * @param turnNick hrac na tahu, ve fazi rozmistovani null
+     * @param myBoard  100 znaku: = voda, 0-8 lod, X zasah, O vedle
+     * @param oppBoard 100 znaku, jen = X O
+     */
+    void onSyncState(boolean battle, String oppNick, String turnNick, String myBoard, String oppBoard);
 
     void onGameAborted();
-
-    void onSelfRecon();
-
-    void onReconFailed();
 }

@@ -1,34 +1,22 @@
 package cz.zcu.kiv.elexa.ships.network.listener;
 
-public interface LobbyListener extends SEListener {
-    /**
-     * Called from NetworkManager when server sends updated list of rooms.
-     *
-     * @param roomsData array of strings representing rooms data
-     */
-    void onRoomListUpdate(String[] roomsData);
+import cz.zcu.kiv.elexa.ships.model.GameSession.RoomItem;
 
-    /**
-     * Called from NetworkManager when server confirms successful room join.
-     *
-     * @param roomId the ID of the room that was joined
-     */
+import java.util.List;
+
+public interface LobbyListener extends SEListener {
+    /** ACK ROOMS - aktualni seznam mistnosti. */
+    void onRoomListUpdate(List<RoomItem> rooms);
+
+    /** ACK ROOM_JOINED - hrac zalozil mistnost nebo do ni vstoupil. */
     void onRoomJoined(int roomId);
 
-    /**
-     * Called from NetworkManager when server confirms successful room leave.
-     */
+    /** ACK LEFT - hrac opustil mistnost. */
     void onRoomLeft();
 
-    /**
-     * Called from NetworkManager when server sends a game start notification.
-     * @param oppNick the nickname of the opponent player
-     */
+    /** EVT GAME_START - hra zacala. */
     void onGameStart(String oppNick);
 
-    /**
-     * Called from NetworkManager when server confirms successful logout.
-     */
-    default void onLogoutSuccess() {
-    }
+    /** ACK LOGOUT - server potvrdil odhlaseni. */
+    void onLogoutSuccess();
 }
