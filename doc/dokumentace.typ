@@ -1,8 +1,5 @@
-// Dokumentace semestralni prace KIV/UPS - Lode
-// Preklad: typst compile dokumentace.typ   (nebo tinymist compile dokumentace.typ)
-
-#let autor = "Tomas Elexa"
-#let nazev = "Lodě – síťová hra pro dva hráče"
+#let autor = "Tomáš Elexa"
+#let nazev = "Lodě | TCP"
 
 #set document(title: nazev, author: autor)
 #set page(paper: "a4", margin: (x: 25mm, y: 25mm), numbering: "1")
@@ -72,12 +69,10 @@
 
 // ---------------------------------------------------------------- titulni strana
 #align(center + horizon)[
-  #text(size: 13pt)[KIV/UPS – Úvod do počítačových sítí \ Semestrální práce]
+  #text(size: 13pt)[KIV/UPS \ Semestrální práce]
   #v(10mm)
-  #text(size: 26pt, weight: "bold")[Lodě]
+  #text(size: 26pt, weight: "bold")[Lodě TCP]
   #v(2mm)
-  #text(size: 14pt)[síťová tahová hra pro dva hráče \ server v C++, klient v Javě (JavaFX)]
-  #v(20mm)
   #text(size: 12pt)[#autor]
   #v(2mm)
   #datetime.today().display("[day]. [month]. [year]")
@@ -89,8 +84,8 @@
 // ================================================================
 = Popis hry
 
-Implementována je klasická hra *Lodě* (Battleship) pro dva hráče. Každý hráč má hrací pole
-10 × 10 políček, sloupce i řádky jsou číslované 0–9 (souřadnice `x` je sloupec, `y` řádek).
+Implementována je klasická hra *Lodě* pro dva hráče. Každý hráč má hrací pole
+10 x 10 políček, sloupce i řádky jsou číslované 0–9 (souřadnice `x` je sloupec, `y` řádek).
 
 *Flotila* každého hráče má 9 lodí, celkem 20 políček:
 
@@ -114,7 +109,7 @@ navzájem dotýkat, a to ani rohem.
 + Oba hráči rozmístí a potvrdí flotilu (fáze přípravy). Soupeřovo rozmístění se nedozví.
 + Hráči se střídají ve střelbě (fáze bitvy). Začíná zakladatel místnosti. Při zásahu
   (`HIT`) nebo potopení lodi (`SUNK`) střílí hráč znovu, při minutí (`MISS`) je na tahu soupeř.
-  Po potopení lodi se políčka v jejím okolí označí jako „vedle“ (loď tam být nemůže).
+  Po potopení lodi se políčka v jejím okolí označí jako "vedle".
 + Vyhrává hráč, který jako první potopí všechny lodě soupeře. Oba hráči se pak vracejí do lobby.
 
 Když hráč během hry vypadne, hra se pozastaví a 60 sekund se čeká na jeho návrat. Vrátí-li se,
@@ -125,8 +120,7 @@ hra pokračuje ve stejném stavu; jinak je zrušena a soupeř se vrací do lobby
 
 == Formát zpráv
 
-Protokol je *textový nad TCP*, kódování ASCII (UTF-8), bez šifrování. Jedna zpráva je jeden
-řádek:
+Protokol je *textový nad TCP*, kódování ASCII (UTF-8), bez šifrování.
 
 ```
 LODE <typ> <operace> [parametr ...]\r\n
@@ -135,11 +129,9 @@ LODE <typ> <operace> [parametr ...]\r\n
 - Každá zpráva v obou směrech začíná *magic* `LODE` a mezerou. Řádek bez magic server
   i klient považují za cizí data a spojení okamžitě ukončí.
 - Části zprávy jsou oddělené jednou mezerou, parametry samy mezery neobsahují.
-- Zpráva končí `\r\n`. Server přijme i samotné `\n` (koncové `\r` odstraní), sám vždy posílá `\r\n`.
-  Prázdné řádky se ignorují.
-- Typ zprávy: `CMD` – příkaz klienta (a dvě zprávy serveru při navázání spojení),
-  `ACK` – kladná odpověď na příkaz, `EVT` – událost, kterou server posílá sám,
-  `ERR` – záporná odpověď.
+- Zpráva končí `\r\n`. Prázdné řádky se ignorují.
+- Typ zprávy: `CMD` - příkaz klienta (a dvě zprávy serveru při navázání spojení),
+  `ACK` - kladná odpověď na příkaz, `EVT` - událost, kterou server posílá sám, `ERR` - záporná odpověď.
 - Maximální délka zprávy je 2048 bajtů (server) a 4096 bajtů (klient). Delší data bez konce
   řádku vedou k odpojení.
 - Na každý příkaz klienta přijde právě jedna odpověď `ACK` nebo `ERR`; může ji doprovázet
@@ -151,44 +143,39 @@ LODE <typ> <operace> [parametr ...]\r\n
 #table(
   columns: (auto, 1fr),
   [Typ], [Popis],
-  [`nick`], [Přezdívka hráče, regulární výraz `[A-Za-z0-9_-]{3,16}`. Hráče jednoznačně identifikuje.],
+  [`nick`], [Přezdívka hráče, regulární výraz `[A-Za-z0-9_-]{3,16}`.],
   [`název`], [Název místnosti, stejná pravidla jako `nick`.],
-  [`id`], [Identifikátor místnosti, kladné celé číslo (desítkově).],
-  [`x`, `y`], [Souřadnice políčka, celé číslo 0–9 (`x` sloupec, `y` řádek).],
+  [`id`], [Identifikátor místnosti, kladné celé číslo.],
+  [`x`, `y`], [Souřadnice políčka, celé číslo 0-9 (`x` sloupec, `y` řádek).],
   [`výsledek`], [Výsledek střely: `HIT` (zásah), `MISS` (vedle), `SUNK` (zásah a potopení lodi).],
   [`flotila`], [Rozmístění lodí: 9 záznamů `x,y,délka,orientace` oddělených středníkem. `x,y` je
-    levé horní políčko lodi, `orientace` je `H` (vodorovně) nebo `V` (svisle). Příklad:
-    `0,0,4,H;0,2,3,H;0,4,3,H;0,6,2,H;0,8,2,H;6,0,2,H;6,2,2,H;6,4,1,H;6,6,1,H`],
-  [`místnost`], [Položka seznamu místností `id:název:obsazenost`, obsazenost je `1/2` nebo `2/2`.
-    Příklad: `7:Arena1:1/2`],
+    levé horní políčko lodi.],
+  [`místnost`], [Položka seznamu místností `id:název:obsazenost`, obsazenost je `1/2` nebo `2/2`.],
   [`pole`], [Hrací pole jako 100 znaků po řádcích (index `y·10 + x`):
-    `=` voda, `0`–`8` loď (pořadové číslo lodi), `X` zásah, `O` vedle.
-    Pole soupeře obsahuje jen znaky `=`, `X`, `O` – jeho lodě se neprozrazují.],
+    `=` voda, `0`-`8` loď (pořadové číslo lodi), `X` zásah, `O` vedle.
+    Pole soupeře obsahuje jen znaky `=`, `X`, `O` - jeho lodě se neprozrazují.],
 )
 
 == Zprávy klienta
 
-Všechny zprávy klienta mají tvar `LODE CMD <operace> ...`. Sloupec „Stav“ udává stav relace na
-serveru (viz @stavy), ve kterém je zpráva povolena.
-
 #table(
   columns: (36mm, 31mm, 1fr),
   [Zpráva], [Stav], [Odpověď serveru],
-  [`LOGIN <nick>`], [CONNECTED], [`ACK LOGIN <nick>` – přihlášen do lobby; \
-    `ACK RECONNECT` + `EVT SYNC_STATE` (+ `EVT TURN`) – hráč se vrací do rozehrané hry; \
+  [`LOGIN <nick>`], [CONNECTED], [`ACK LOGIN <nick>` - přihlášen do lobby \
+    `ACK RECONNECT` + `EVT SYNC_STATE` (+ `EVT TURN`) \
     `ERR NICK_TAKEN`, `ERR INVALID_NICK`],
   [`LIST_ROOMS`], [IN_LOBBY], [`ACK ROOMS <počet> [místnost ...]`],
-  [`CREATE_ROOM <název>`], [IN_LOBBY], [`ACK ROOM_JOINED <id>` – místnost založena, hráč v ní čeká; \
+  [`CREATE_ROOM <název>`], [IN_LOBBY], [`ACK ROOM_JOINED <id>` - místnost založena, hráč v ní čeká \
     `ERR ROOM_LIMIT_REACHED`, `ERR SYNTAX_INVALID`],
-  [`JOIN_ROOM <id>`], [IN_LOBBY], [`ACK ROOM_JOINED <id>` a hned `EVT GAME_START` oběma hráčům; \
-    `ERR ROOM_NOT_FOUND`, `ERR ROOM_FULL`, `ERR SYNTAX_INVALID`],
-  [`LEAVE_ROOM`], [WAITING_IN_ROOM], [`ACK LEFT` – místnost zrušena, hráč je zpět v lobby],
+  [`JOIN_ROOM <id>`], [IN_LOBBY], [`ACK ROOM_JOINED <id>` a hned `EVT GAME_START` hráčům \
+    `ERR ROOM_NOT_FOUND|ROOM_FULL|SYNTAX_INVALID`],
+  [`LEAVE_ROOM`], [WAITING_IN_ROOM], [`ACK LEFT` - místnost zrušena, hráč je zpět v lobby],
   [`LOGOUT`], [IN_LOBBY], [`ACK LOGOUT`, server pak spojení zavře],
-  [`PLACE_SHIPS <flotila>`], [IN_GAME, příprava], [`ACK SHIPS_OK`; když jsou obě flotily potvrzené,
-    následuje `EVT TURN` oběma; \ `ERR INVALID_PLACEMENT`, `ERR INVALID_STATE`],
-  [`FIRE <x> <y>`], [IN_GAME, bitva, hráč na tahu], [`ACK FIRE_RES <x> <y> <výsledek>`, soupeř dostane
-    `EVT OPP_FIRED`; po minutí `EVT TURN` oběma, po potopení poslední lodi `EVT GAME_OVER` oběma; \
-    `ERR OUT_OF_BOUNDS`, `ERR ALREADY_FIRED`, `ERR GAME_PAUSED`, `ERR INVALID_STATE`, `ERR SYNTAX_INVALID`],
+  [`PLACE_SHIPS <flotila>`], [IN_GAME, příprava], [`ACK SHIPS_OK` \
+    `EVT TURN` když jsou obě flotily potvrzené \ `ERR INVALID_PLACEMENT|INVALID_STATE`],
+  [`FIRE <x> <y>`], [IN_GAME, bitva, hráč na tahu], [`ACK FIRE_RES <x> <y> <výsledek>` \ soupeř dostane
+    `EVT OPP_FIRED`\  po minutí `EVT TURN`\ po potopení poslední lodi `EVT GAME_OVER` \
+    `ERR OUT_OF_BOUNDS|ALREADY_FIRED|GAME_PAUSED|INVALID_STATE|SYNTAX_INVALID`],
   [`PING`], [libovolný], [`ACK PONG`],
 )
 
@@ -201,21 +188,19 @@ serveru (viz @stavy), ve kterém je zpráva povolena.
   [`CMD REJECT FULL`], [Server je plný (dosažen limit hráčů); server spojení hned zavře.],
   [`EVT GAME_START <nick>`], [Hra začala, parametr je přezdívka soupeře. Začíná fáze přípravy.],
   [`EVT TURN <nick>`], [Na tahu je hráč `nick`. První `TURN` znamená začátek bitvy.],
-  [`EVT OPP_FIRED <x> <y> <výsledek>`], [Soupeř vystřelil na moje pole.],
+  [`EVT OPP_FIRED <x> <y> <result>`], [Soupeř vystřelil na moje pole.],
   [`EVT GAME_OVER <nick>`], [Konec hry, `nick` je vítěz. Oba hráči jsou zpět v lobby.],
   [`EVT OPP_DISCONNECTED`], [Soupeř vypadl, hra je pozastavena (čeká se max. 60 s).],
   [`EVT OPP_RECONNECTED`], [Soupeř se vrátil, hra pokračuje (v bitvě následuje `EVT TURN`).],
   [`EVT GAME_ABORTED`], [Hra byla zrušena (soupeř se nevrátil včas nebo byl vyhozen pro
     nevalidní zprávy). Hráč je zpět v lobby.],
   [`EVT SYNC_STATE <fáze> <soupeř> <na tahu> <moje pole> <pole soupeře>`],
-    [Úplný stav hry po návratu hráče. `fáze` je `SETUP` (příprava) nebo `BATTLE` (bitva),
-    `na tahu` je přezdívka, ve fázi přípravy `-`. Pokud moje pole obsahuje lodě, moje flotila už
-    byla potvrzena.],
+    [Úplný stav hry po návratu hráče.],
 )
 
 == Chybové kódy
 
-Chyba má tvar `LODE ERR <kód>`. Chyby označené jako „strike“ se započítávají do počítadla
+Chyba má tvar `LODE ERR <kód>`. Chyby označené jako "strike" se započítávají do počítadla
 nevalidních zpráv; po *5* takových chybách server spojení ukončí (ve hře navíc hru zruší).
 
 #table(
@@ -226,14 +211,12 @@ nevalidních zpráv; po *5* takových chybách server spojení ukončí (ve hře
   [`INVALID_STATE`], [ano], [Příkaz, který v aktuálním stavu není povolen (např. `FIRE`, když hráč
     není na tahu, `LIST_ROOMS` ve hře, druhé `PLACE_SHIPS`).],
   [`INVALID_NICK`], [ano], [Přezdívka nesplňuje formát.],
-  [`NICK_TAKEN`], [ne], [Přezdívku používá jiný připojený hráč. Při obnově spojení to znamená, že
-    server o výpadku ještě neví – klient má to zkusit znovu.],
+  [`NICK_TAKEN`], [ne], [Přezdívku používá jiný připojený hráč.],
   [`ROOM_LIMIT_REACHED`], [ne], [Dosažen limit počtu místností.],
   [`ROOM_NOT_FOUND`], [ne], [Místnost s daným `id` neexistuje (mohla mezitím zaniknout).],
   [`ROOM_FULL`], [ne], [Místnost je už obsazená.],
-  [`INVALID_PLACEMENT`], [ano], [Flotila nemá správné složení, loď přesahuje pole nebo se lodě
-    dotýkají či překrývají.],
-  [`OUT_OF_BOUNDS`], [ano], [Souřadnice střely mimo 0–9.],
+  [`INVALID_PLACEMENT`], [ano], [Flotila nemá validní formát.],
+  [`OUT_OF_BOUNDS`], [ano], [Souřadnice střely mimo 0-9.],
   [`ALREADY_FIRED`], [ano], [Na políčko už se střílelo (tah hráči zůstává).],
   [`GAME_PAUSED`], [ne], [Střela v době, kdy je soupeř odpojený.],
 )
@@ -320,34 +303,29 @@ připojený hráč dál rozmisťovat lodě, střílet ale nemůže.
     arrow((104mm, 46mm), (135mm, 17mm), dash: "dashed")
     label((134mm, 35mm), [60 s bez návratu, \ výpadek i druhého hráče \ → `GAME_ABORTED`], w: 38mm)
   })),
-  caption: [Fáze hry (plné šipky – běžný průběh, čárkované – výpadek)],
+  caption: [Fáze hry],
 )
-
-Přechod do fáze KONEC nastane také tehdy, když jeden z hráčů pošle 5 nevalidních zpráv, cizí
-data nebo příliš dlouhou zprávu – server ho odpojí a soupeři pošle `EVT GAME_ABORTED`. Pokud
-v pauze potvrdí flotilu i druhý hráč, hra přejde do bitvy, ale `EVT TURN` se pošle až po návratu
-odpojeného hráče.
 
 == Výpadky a obnova spojení
 
 *Detekce výpadku.* Klient posílá `PING` každé 3 s. Klient považuje spojení za ztracené, když
-5 s nepřijde žádná zpráva nebo nastane chyba soketu. Server považuje klienta za ztraceného, když
+5 s nepřijde žádná zpráva nebo nastane chyba socketu. Server považuje klienta za ztraceného, když
 10 s nepřijdou žádná data nebo spojení skončí (EOF, chyba).
 
-*Krátkodobý výpadek ve hře.*
+*Krátkodobý výpadek ve hře:*
 + Server zjistí výpadek, hru pozastaví a soupeři pošle `EVT OPP_DISCONNECTED`.
 + Klient bez zásahu hráče každé 2 s navazuje nové spojení a po `CMD ACK CONNECTION` pošle
   `LOGIN <nick>`. Dokud server o výpadku neví, odpovídá `ERR NICK_TAKEN` a klient to zkouší znovu.
 + Server hráče vrátí do hry: `ACK RECONNECT`, `EVT SYNC_STATE`, v bitvě `EVT TURN` oběma hráčům.
   Soupeř dostane `EVT OPP_RECONNECTED`.
-+ Pokud hra mezitím skončila, server odpoví běžným `ACK LOGIN` a klient ukáže lobby se zprávou.
++ Pokud hra mezitím skončila, server odpoví běžným `ACK LOGIN` a klient ukáže lobby.
 
 *Výpadek v lobby.* Server klienta po 10 s ticha odebere (případná čekající místnost zanikne).
 Klient se automaticky znovu přihlásí (`ACK LOGIN`) a zůstane v lobby.
 
 *Dlouhodobý výpadek.* Pokud se hráč do 60 s nevrátí, server hru zruší, soupeři pošle
-`EVT GAME_ABORTED` a vrátí ho do lobby. Klient po 60 s neúspěšných pokusů přestane, vrátí se na
-přihlašovací obrazovku se zprávou „Server je dlouhodobě nedostupný“ a další připojení je na hráči.
+`EVT GAME_ABORTED` a vrátí ho do lobby. Klient se po 60 s vrátí na
+přihlašovací obrazovku.
 
 *Pád klienta.* Nově spuštěný klient se přihlásí stejnou přezdívkou; server ho podle přezdívky
 vrátí do rozehrané hry stejně jako při krátkém výpadku.
@@ -390,7 +368,7 @@ B ← LODE EVT TURN Bob
 // ================================================================
 = Implementace serveru
 
-Server je napsán v C++20 nad BSD sokety (Linux), bez dalších knihoven. Kromě standardní knihovny
+Server je napsán v C++20 nad BSD sockety (Linux), bez dalších knihoven. Kromě standardní knihovny
 používá jen `epoll` a POSIX vlákna (přes `std::jthread`).
 
 == Dekompozice do modulů
@@ -402,9 +380,9 @@ používá jen `epoll` a POSIX vlákna (přes `std::jthread`).
   [`ServerConfig`], [Konfigurace: IP adresa, port, limit hráčů, limit místností, limit chyb.],
   [`Protocol.h`], [Konstanty protokolu (magic, limity, časové limity, velikost pole, složení
     flotily), texty všech zpráv serveru, názvy příkazů, pomocné funkce `parseInt` a `withMagic`.],
-  [`TCPServer`], [Naslouchající soket, hlavní smyčka nad `epoll`, přijímání spojení, čtení dat
+  [`TCPServer`], [Naslouchající socket, hlavní smyčka nad `epoll`, přijímání spojení, čtení dat
     klientů v lobby, kontrola nečinných klientů, odebírání klientů.],
-  [`ClientContext`], [Stav jednoho spojení: soket, přezdívka, stav relace, místnost, přijímací
+  [`ClientContext`], [Stav jednoho spojení: socket, přezdívka, stav relace, místnost, přijímací
     buffer, počítadlo chyb, čas poslední aktivity; odesílání zpráv (`sendReply`).],
   [`ProtocolHandler`], [Společné zpracování dat: dělení bufferu na řádky, rozdělení na tokeny,
     kontrola magic, počítání chyb, kontrola délky zprávy.],
@@ -420,11 +398,11 @@ Vrstvy: *síťová* (`TCPServer`, `ClientContext::sendReply`) → *protokolová*
 
 == Paralelizace
 
-- *Hlavní vlákno* obsluhuje naslouchající soket a všechny klienty mimo hru jedním `epoll`
-  (edge-triggered, neblokující sokety). `epoll_wait` má časový limit 1 s, takže se pravidelně
+- *Hlavní vlákno* obsluhuje naslouchající socket a všechny klienty mimo hru jedním `epoll`
+  (edge-triggered, neblokující sockety). `epoll_wait` má časový limit 1 s, takže se pravidelně
   kontrolují nečinní klienti a události od her.
 - *Každá hra* (`GameRoom`) běží ve vlastním vlákně `std::jthread` s vlastním `epoll`. Když se
-  místnost zaplní, hlavní vlákno sokety obou hráčů odebere ze svého `epoll` a hra si je přidá do
+  místnost zaplní, hlavní vlákno sockety obou hráčů odebere ze svého `epoll` a hra si je přidá do
   svého. Hry se tak navzájem neovlivňují a pomalá hra nebrzdí lobby.
 - *Vlastnictví dat:* lobby data (místnosti, přezdívky, seznam her) používá jen hlavní vlákno.
   Kontexty hráčů ve hře používá jen herní vlákno, dokud je hře nevrátí.
@@ -436,18 +414,11 @@ Vrstvy: *síťová* (`TCPServer`, `ClientContext::sendReply`) → *protokolová*
 
 == Zpracování zpráv
 
-Data čtená ze soketu se přidávají do bufferu klienta. Z bufferu se postupně vyjímají celé řádky,
+Data čtená ze socketu se přidávají do bufferu klienta. Z bufferu se postupně vyjímají celé řádky,
 dělí se na tokeny podle mezer a ověří se magic. Příkazy v lobby vykoná `CommandExec` podle stavu
 relace, ve hře je zpracuje `GameRoom::executeCmd`. Nevalidní příkaz dostane chybovou odpověď
 a zvýší počítadlo chyb. Rozmístění flotily se nejdřív celé ověří (počet a délky lodí, hranice,
 dotyky) v lokální kopii pole a uloží se jen při úspěchu.
-
-== Logování
-
-Server vypisuje záznamy na standardní výstup (běžné události) a chybový výstup (varování) s
-prefixem podle oblasti: `[SRV]` start serveru, `[CONN]` připojení, odpojení a časové limity,
-`[AUTH]` přihlášení a návraty do hry, `[LOBBY]` místnosti, `[R#id]` průběh hry v místnosti
-(začátek, rozmístění, výpadky, vítěz) a `[WARN]` nevalidní zprávy s počtem chyb.
 
 // ================================================================
 = Implementace klienta
@@ -460,25 +431,18 @@ Klient je napsán v Javě s grafickým rozhraním v JavaFX 21. Síťová komunik
 #table(
   columns: (auto, 1fr),
   [Balík / třída], [Odpovědnost],
-  [`ShipsApplication`, `Launcher`], [Spuštění aplikace, přepínání obrazovek (`switchScene`,
-    `showLogin`, `showLobby`), odpojení při zavření okna.],
-  [`controller.LoginController`], [Přihlašovací obrazovka: validace IP, portu a přezdívky,
-    zobrazení důvodu odpojení.],
+  [`ShipsApplication`, `Launcher`], [Spuštění aplikace, přepínání obrazovek a odpojení při zavření okna.],
+  [`controller.LoginController`], [Přihlašovací obrazovka: validace IP, portu a přezdívky.],
   [`controller.LobbyController`], [Lobby: seznam místností (automaticky obnovovaný každé 3 s),
     založení, vstup a opuštění místnosti, odhlášení, informace o výpadku.],
   [`controller.GameController`], [Herní obrazovka: rozmístění lodí, střelba, zobrazení tahu,
     pauzy, výpadků, synchronizace stavu, konec hry. Hlídá, zda zprávy odpovídají fázi hry.],
-  [`network.NetworkManager`], [Jediné spojení se serverem: připojení, čtení, odesílání, `PING`,
+  [`network.NetworkManager`], [Jediné spojení se serverem: připojení, čtení, odesílání, ping,
     obnova spojení, parsování a validace zpráv, předání událostí aktivnímu listeneru.],
-  [`network.listener.*`], [Rozhraní událostí: `SEListener` (společné – chyba, odpojení, obnova
-    spojení), `AuthListener`, `LobbyListener`, `GameListener`.],
-  [`network.ProtocolException`], [Výjimka pro zprávu porušující protokol; vede k odpojení.],
-  [`network.ServerErrors`], [Srozumitelné texty chybových kódů serveru.],
   [`model.GameSession`], [Přezdívka hráče a soupeře, záznam `RoomItem` pro seznam místností.],
   [`model.FleetSetupModel`], [Rozmisťování flotily: výběr lodi, otáčení, kontrola umístění,
     převod na formát protokolu.],
-  [`components.BoardGrid`], [Komponenta hracího pole 10 × 10 (režim rozmisťování a režim střelby,
-    zobrazení zásahů, potopených lodí, načtení pole ze `SYNC_STATE`).],
+  [`components.BoardGrid`], [Komponenta hracího pole 10 x 10.],
 )
 
 Vrstvy: *pohled* (FXML soubory `login-view`, `lobby-view`, `game-view`, komponenta `BoardGrid`)
@@ -487,37 +451,18 @@ zároveň jediným listenerem síťových událostí.
 
 == Vlákna a síťová vrstva
 
-- *FX vlákno* – veškerý stav klienta i UI se mění jen zde. Žádná síťová operace na něm
+- *FX vlákno* - veškerý stav klienta i UI se mění jen zde. Žádná síťová operace na něm
   neblokuje.
-- *Net-Connector* (jednovláknový `ScheduledExecutorService`) – blokující navázání spojení
-  (časový limit 3 s) a pokusy o obnovu spojení s odstupem 2 s. Výsledek předává
-  `Platform.runLater`.
-- *Net-Reader* – pro každý soket vlastní vlákno, čte řádky (limit 4096 bajtů, časový limit čtení
-  5 s) a předává je na FX vlákno. Zprávy a konec spojení starého soketu se ignorují.
-- `PING` posílá `Timeline` každé 3 s, opakovaný `LOGIN` při `NICK_TAKEN` `PauseTransition`.
-
-Každá přijatá zpráva se ověří (magic, počet parametrů, rozsahy hodnot, přezdívky hráčů, délka
-a znaky pole) a podle typu se předá aktivnímu listeneru. Pokud aktuální obrazovka danou zprávu
-neočekává, jde o chybu protokolu. Controllery navíc hlídají stav hry (např. výsledek střely bez
-vlastní střely, střela soupeře v mém tahu) a v takovém případě vyhodí `ProtocolException`.
+- *Net-Connector* blokující navázání spojení (časový limit 3 s) a pokusy o obnovu spojení.
+- *Net-Reader* - pro každý socket vlastní vlákno, čte řádky a předává je na FX vlákno.
 
 == Uživatelské rozhraní
 
-- *Přihlášení* – IP adresa nebo hostname, port (výchozí 8765) a přezdívka; poslední hodnoty se
-  předvyplní. Během připojování jsou pole zablokovaná, UI nezamrzá. Zobrazuje důvod odpojení
-  (server nedostupný, plný, neodpovídá, neplatná zpráva, dlouhodobý výpadek).
-- *Lobby* – seznam místností s obsazeností, založení místnosti (validace názvu), vstup do vybrané
-  místnosti, čekání v místnosti, odhlášení. Při výpadku ukazuje stav obnovování.
-- *Hra* – vlastní pole a pole soupeře, přezdívky obou hráčů, ukazatel tahu, stavová zpráva.
-  Ve fázi přípravy dok s loděmi (popisek = délka), otáčení (tlačítko nebo pravé tlačítko myši),
+- *Přihlášení* - IP adresa nebo hostname, port a jméno.
+- *Lobby* - seznam místností s obsazeností, založení místnosti (validace názvu), ...
+- *Hra* - vlastní pole a pole soupeře. Ve fázi přípravy lišta s loděmi, otáčení (tlačítko nebo pravé tlačítko myši),
   reset a potvrzení. Viditelně informuje o pauze kvůli výpadku soupeře, o vlastním výpadku a
   obnově spojení, o konci a zrušení hry.
-
-== Logování
-
-Klient vypisuje na standardní výstup odeslané příkazy (`[SEND]`), přijaté zprávy (`[RECV]`, bez
-`PING`/`PONG`, jen tisknutelné znaky, zkrácené na 200 znaků) a události spojení (`[NET]` – ztráta
-spojení, chyba protokolu).
 
 // ================================================================
 = Překlad a spuštění
@@ -525,12 +470,10 @@ spojení, chyba protokolu).
 == Požadavky
 
 #table(
-  columns: (auto, 1fr, auto),
-  [Aplikace], [Požadavky], [Ověřeno],
-  [Server], [Linux, kompilátor C++20 (g++ ≥ 11), CMake ≥ 3.28, pthreads],
-    [Ubuntu 24.04, g++ 13.3, CMake 4.4],
-  [Klient], [JDK ≥ 17, přístup k Maven Central při prvním překladu (Maven Wrapper stáhne
-    Maven 3.8.5 a JavaFX 21.0.6). Windows i Linux.], [Temurin JDK 25, Windows 11],
+  columns: (auto, 1fr),
+  [Aplikace], [Požadavky],
+  [Server], [Linux, kompilátor C++20, CMake 3.28],
+  [Klient], [Java 21, Maven 3.8.5 a JavaFX 21, Windows i Linux],
 )
 
 == Server
@@ -540,18 +483,6 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/ups_ships_server [ip] [port] [max_hracu] [max_mistnosti]
 ```
-
-#table(
-  columns: (auto, auto, 1fr),
-  [Parametr], [Výchozí], [Rozsah],
-  [`ip`], [`127.0.0.1`], [IPv4 adresa, na které server naslouchá (`0.0.0.0` = všechna rozhraní)],
-  [`port`], [`8765`], [1–65535],
-  [`max_hracu`], [`10`], [2–1000, celkový počet připojených klientů (lobby i hry)],
-  [`max_mistnosti`], [`5`], [1–500, počet místností (čekajících i hraných)],
-)
-
-Parametry se zadávají zleva, vynechané mají výchozí hodnotu (např. `./ups_ships_server 0.0.0.0
-10000`). Při neplatném parametru server vypíše nápovědu a skončí s návratovým kódem 1.
 
 == Klient
 
@@ -573,12 +504,3 @@ každou ve vlastním vlákně, a jeho IP adresa, port, limit hráčů a limit m�
 parametry. Obě aplikace se zotaví z krátkodobého výpadku sítě i pádu klienta bez zásahu hráče,
 dlouhodobý výpadek oznámí a hráče z hry odeberou. Nevalidní zprávy obě strany odhalí a spojení
 ukončí, server s tolerancí pěti chyb.
-
-Řešení bylo ověřeno automatickým testem protokolu (nevalidní a náhodná data, chybné flotily,
-opakované střely, výpadky v přípravě i v bitvě, tichý výpadek bez ukončení spojení, 60s limit,
-uvolňování slotů a přezdívek, limity z parametrů), testem s klienty v GUI, kdy se výpadek sítě
-simuloval TCP proxy zahazující pakety, a „zlým“ serverem posílajícím klientovi náhodná
-a nesmyslná data.
-
-Omezení: hráč je identifikován pouze přezdívkou (bez hesla), takže kdokoli se stejnou přezdívkou
-může převzít hru odpojeného hráče. Server naslouchá jen na IPv4.
