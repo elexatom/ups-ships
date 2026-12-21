@@ -47,7 +47,7 @@ public class LoginController implements AuthListener {
         String nickname = nicknameField.getText().trim();
 
         if (ip.isEmpty()) {
-            showMessage("Zadej IP adresu nebo jméno serveru.");
+            showMessage("Zadejte IP adresu nebo jméno serveru.");
             return;
         }
         int port;

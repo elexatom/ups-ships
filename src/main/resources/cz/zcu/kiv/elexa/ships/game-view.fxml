@@ -10,7 +10,6 @@
         <Insets bottom="15.0" left="20.0" right="20.0" top="15.0"/>
     </padding>
 
-    <!-- Horní panel: Jména hráčů, indikátor tahu a tlačítko návratu do Lobby -->
     <top>
         <VBox alignment="CENTER" spacing="6.0" BorderPane.alignment="CENTER">
             <padding>
@@ -19,7 +18,7 @@
             <HBox alignment="CENTER" spacing="20.0">
                 <Label fx:id="titleLbl" text="Hráč 1 vs. Hráč 2" style="-fx-font-size: 20px; -fx-font-weight: bold;"/>
                 <Region HBox.hgrow="ALWAYS"/>
-                <Label fx:id="turnLbl" text="PŘÍPRAVA FLOTILY"
+                <Label fx:id="turnLbl" text="Příprava flotily"
                        style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1976d2;"/>
                 <Region HBox.hgrow="ALWAYS"/>
                 <Button fx:id="backBtn" text="Zpět do Lobby" onAction="#onBack"
@@ -29,16 +28,13 @@
         </VBox>
     </top>
 
-    <!-- Střed: Dvě hrací plochy 10x10 vedle sebe -->
     <center>
         <HBox alignment="CENTER" spacing="40.0" BorderPane.alignment="CENTER">
-            <!-- Levá strana: Moje flotila -->
             <VBox alignment="CENTER" spacing="8.0">
                 <Label text="Moje flotila (Obrana)" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
                 <StackPane fx:id="myBoard"/>
             </VBox>
 
-            <!-- Pravá strana: Radar soupeře -->
             <VBox alignment="CENTER" spacing="8.0">
                 <Label text="Nepřátelské vody (Útok)" style="-fx-font-size: 15px; -fx-font-weight: bold;"/>
                 <StackPane fx:id="oppBoard"/>
@@ -46,7 +42,6 @@
         </HBox>
     </center>
 
-    <!-- Spodní panel: Dok s loděmi (ve fázi přípravy) a stavový řádek -->
     <bottom>
         <VBox spacing="12.0" BorderPane.alignment="CENTER">
             <padding>
@@ -54,7 +49,6 @@
             </padding>
             <Separator/>
 
-            <!-- Lišta pro rozmisťování lodí (po potvrzení flotily se automaticky skryje) -->
             <HBox fx:id="setupToolbar" alignment="CENTER_LEFT" spacing="12.0">
                 <Label text="Dok lodí:" style="-fx-font-weight: bold;"/>
                 <HBox fx:id="dock" spacing="6.0" alignment="CENTER_LEFT"/>
@@ -65,9 +59,8 @@
                         style="-fx-background-color: #2e7d32; -fx-text-fill: white; -fx-font-weight: bold;"/>
             </HBox>
 
-            <!-- Stavový řádek -->
             <HBox alignment="CENTER_LEFT">
-                <Label fx:id="statusLbl" text="Rozmísti všechny lodě na svou hrací plochu vlevo."
+                <Label fx:id="statusLbl" text="Pložte všechny lodě na svou hrací plochu vlevo."
                        textFill="#0055aa" style="-fx-font-size: 13px; -fx-font-weight: bold;"/>
             </HBox>
         </VBox>

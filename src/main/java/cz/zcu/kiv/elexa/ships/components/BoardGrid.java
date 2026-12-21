@@ -16,7 +16,7 @@ import java.util.function.BiConsumer;
 public class BoardGrid extends GridPane {
 
     public enum CellState {
-        WATER("#e8f4f8", "#b8d8e8"),   // vod
+        WATER("#e8f4f8", "#b8d8e8"),   // voda
         SHIP("#607d8b", "#455a64"),    // lod
         MISS("#b0bec5", "#90a4ae"),    // miss
         HIT("#ff9800", "#e65100"),     // hit

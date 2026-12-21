@@ -10,7 +10,6 @@
         <Insets bottom="15.0" left="15.0" right="15.0" top="15.0"/>
     </padding>
 
-    <!-- Horní lišta: Info o hráči a Odhlášení -->
     <top>
         <HBox alignment="CENTER_LEFT" spacing="20.0" BorderPane.alignment="CENTER">
             <padding>
@@ -22,7 +21,6 @@
         </HBox>
     </top>
 
-    <!-- Střed: Seznam místností a ovládací tlačítka -->
     <center>
         <VBox spacing="10.0" BorderPane.alignment="CENTER">
             <Label text="Dostupné herní místnosti:" style="-fx-font-size: 14px; -fx-font-weight: bold;"/>
@@ -36,7 +34,6 @@
         </VBox>
     </center>
 
-    <!-- Pravý panel: Založení nové místnosti -->
     <right>
         <VBox spacing="10.0" prefWidth="240.0" BorderPane.alignment="CENTER">
             <padding>
@@ -49,7 +46,6 @@
         </VBox>
     </right>
 
-    <!-- Spodní stavový řádek -->
     <bottom>
         <HBox alignment="CENTER_LEFT" BorderPane.alignment="CENTER">
             <padding>
